@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="Biểu tượng QAKey"></p>
+<p align="center"><img src="docs/images/icon.png" width="160" alt="Biểu tượng QAKey"></p>
 <h1 align="center">QAKey</h1>
 <p align="center">Bộ gõ tiếng Việt cho Mac chip Apple, giao diện theo kiểu macOS.</p>
 
