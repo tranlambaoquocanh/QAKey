@@ -25,7 +25,7 @@ textarea{width:100%;background:#111215;border:1px solid #3a3c43;border-radius:7p
 <aside><h2>Các chỗ cần sửa</h2><div id="empty" class="tip">Chưa có chỗ nào.</div><div id="notes"></div></aside></main>
 <script>
 const SCREENS=/*SCREENS*/[];
-const $=s=>document.querySelector(s),stage=$('#stage'),KEY='qakey-notes-18';
+const $=s=>document.querySelector(s),stage=$('#stage'),KEY='qakey-notes-19';
 let cur=SCREENS[0],notes=[];
 try{notes=JSON.parse(localStorage.getItem(KEY))||[]}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(notes))}catch{}};

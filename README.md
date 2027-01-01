@@ -50,4 +50,4 @@ App nằm ở `../build/QAKey.app`. Đóng gói thành file `.dmg`:
 - QAKey © 2027 TLBQA
 - Phát triển từ [OpenKey](https://github.com/tuyenvm/OpenKey) © 2019 Tuyen Mai
 
-Phát hành theo [GNU GPL v3.0](LICENSE), không kèm bảo hành. Khi chia sẻ lại hoặc sửa đổi, phải giữ nguyên thông tin bản quyền và ghi tên TLBQA. Chi tiết và danh sách thay đổi ở [NOTICE-QAKey.md](NOTICE-QAKey.md).
+Phát hành theo [GNU GPL v3.0](LICENSE), không kèm bảo hành. Khi chia sẻ lại hoặc sửa đổi, vui lòng giữ nguyên thông tin bản quyền và ghi đầy đủ tên tác giả. Chi tiết và danh sách thay đổi ở [NOTICE-QAKey.md](NOTICE-QAKey.md).

@@ -35,5 +35,5 @@ DÙNG HẰNG NGÀY
 BẢN QUYỀN
 
 QAKey © 2027 TLBQA. Phát triển từ OpenKey © 2019 Tuyen Mai.
-Ứng dụng cá nhân, chia sẻ miễn phí. Khi chia sẻ lại hoặc sửa đổi, phải giữ nguyên thông tin bản quyền và ghi tên TLBQA.
+Ứng dụng cá nhân, chia sẻ miễn phí. Khi chia sẻ lại hoặc sửa đổi, vui lòng giữ nguyên thông tin bản quyền và ghi đầy đủ tên tác giả.
 Phần mềm tự do theo giấy phép GPL-3.0, không kèm bảo hành. Mã nguồn đầy đủ nằm trong file "Mã nguồn QAKey.zip".

@@ -28,7 +28,7 @@ swiftc -target arm64-apple-macosx$MIN "$TMP"/obj/*.o -o "$APP/Contents/MacOS/QAK
 cp Resources/QAKey.icns "$APP/Contents/Resources/Icon.icns"
 cp "$ROOT/LICENSE" "$ROOT/NOTICE-QAKey.md" "$APP/Contents/Resources/"
 sed -e 's/$(DEVELOPMENT_LANGUAGE)/vi/;s/$(EXECUTABLE_NAME)/QAKey/;s/$(PRODUCT_NAME)/QAKey/' -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$ID/" \
-    -e "s/\$(MARKETING_VERSION)/1.1.8/;s/\$(CURRENT_PROJECT_VERSION)/11/;s/\$(MACOSX_DEPLOYMENT_TARGET)/$MIN/;s/\$(BUILD_DATE)/$(date +%d.%m.%Y)/" Info.plist > "$APP/Contents/Info.plist"
+    -e "s/\$(MARKETING_VERSION)/1.1.9/;s/\$(CURRENT_PROJECT_VERSION)/12/;s/\$(MACOSX_DEPLOYMENT_TARGET)/$MIN/;s/\$(BUILD_DATE)/$(date +%d.%m.%Y)/" Info.plist > "$APP/Contents/Info.plist"
 plutil -lint -s "$APP/Contents/Info.plist"
 # Signed with this Mac's own certificate, so macOS keeps the Accessibility permission from one build to the next.
 IDENTITY=-

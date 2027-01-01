@@ -261,7 +261,7 @@ struct AboutPane: View {
             } header: {
                 Text("Bản quyền")
             } footer: {
-                Text("Ứng dụng cá nhân, chia sẻ miễn phí, không kèm bảo hành. Khi chia sẻ lại hoặc sửa đổi, phải giữ nguyên thông tin bản quyền và ghi tên TLBQA.")
+                Text("Ứng dụng cá nhân, chia sẻ miễn phí, không kèm bảo hành. Khi chia sẻ lại hoặc sửa đổi, vui lòng giữ nguyên thông tin bản quyền và ghi đầy đủ tên tác giả.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
