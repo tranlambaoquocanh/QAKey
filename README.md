@@ -16,7 +16,7 @@
 - Danh sách ứng dụng loại trừ: QAKey tắt hẳn trong các ứng dụng đó.
 - Gõ tắt, chuyển mã văn bản, nhớ chế độ gõ theo từng ứng dụng.
 - Giao diện sáng và tối.
-- Tự cập nhật: có bản mới thì bấm **Cập nhật** trong Cài đặt → Giới thiệu (từ bản 1.1.8).
+- Tự cập nhật: có bản mới thì bấm **Cập nhật** trong Cài đặt → Giới thiệu.
 
 | Cách gõ | Ứng dụng |
 |---|---|
