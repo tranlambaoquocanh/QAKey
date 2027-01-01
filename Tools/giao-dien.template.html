@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QAKey – chỉ chỗ cần sửa</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121315;color:#e8e8ea;font:13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif}
+button,textarea{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid #4da3ff;outline-offset:2px}
+header{position:sticky;top:0;z-index:9;padding:10px 16px;background:#1a1b1e;border-bottom:1px solid #303238;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:flex;background:#2a2c31;border-radius:8px;padding:3px}
+.seg button{padding:6px 12px;border-radius:6px;white-space:nowrap}.seg [aria-pressed=true]{background:#0d73ff;color:#fff;font-weight:600}
+main{display:flex;flex-wrap:wrap;gap:28px;padding:24px 16px;align-items:flex-start;justify-content:center}
+#stage{position:relative;flex:none;cursor:crosshair}#stage img{display:block;width:100%;height:100%;user-select:none}
+#hot{position:absolute;border:2px solid #4da3ff;border-radius:6px;pointer-events:none}
+.pin{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border-radius:50%;background:#ffb02e;color:#221500;font-weight:700;font-size:12px;border:2px solid #fff}
+aside{flex:1 1 280px;max-width:420px}h2{font-size:15px;margin:0 0 10px}.tip{color:#a5a7ae}
+.note{background:#1d1e22;border:1px solid #33353b;border-radius:10px;padding:10px;margin-bottom:10px}
+.r{display:flex;align-items:center;gap:8px;margin-bottom:8px}.r label{flex:1;font-weight:600}
+.num{width:22px;height:22px;border-radius:50%;background:#ffb02e;color:#221500;font-weight:700;font-size:12px;display:grid;place-items:center;flex:none}
+textarea{width:100%;background:#111215;border:1px solid #3a3c43;border-radius:7px;padding:8px;resize:vertical;min-height:56px}
+.del{color:#ff8b8b}[hidden]{display:none!important}
+</style></head><body>
+<header><div class="seg" id="tabs"></div><div class="seg" id="langs"></div><span class="tip">Bấm vào chỗ cần sửa rồi ghi yêu cầu.</span></header>
+<main><div id="stage"><img id="shot" alt="" draggable="false"><div id="hot" hidden></div></div>
+<aside><h2>Các chỗ cần sửa</h2><div id="empty" class="tip">Chưa có chỗ nào.</div><div id="notes"></div></aside></main>
+<script>
+const SCREENS=/*SCREENS*/[];
+const $=s=>document.querySelector(s),stage=$('#stage'),KEY='qakey-notes-16';
+let cur=SCREENS[0],notes=[];
+try{notes=JSON.parse(localStorage.getItem(KEY))||[]}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(notes))}catch{}};
+const tabs=(box,key)=>[...new Set(SCREENS.map(s=>s[key]))].forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>show(SCREENS.find(s=>s[key]==v&&s[key=='lang'?'title':'lang']==cur[key=='lang'?'title':'lang']));$(box).append(b)});
+tabs('#tabs','title');tabs('#langs','lang');
+const at=e=>{const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const hit=(x,y)=>cur.parts.filter(p=>x>=p.x&&y>=p.y&&x<=p.x+p.w&&y<=p.y+p.h).sort((a,b)=>a.w*a.h-b.w*b.h)[0];
+function show(s){cur=s;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.textContent==s.title||b.textContent==s.lang));stage.style.width=s.w+'px';stage.style.height=s.h+'px';
+ $('#shot').src='data:image/png;base64,'+s.img;$('#shot').alt='Cửa sổ QAKey: '+s.title;$('#hot').hidden=true;draw()}
+function draw(focus){document.querySelectorAll('.pin').forEach(p=>p.remove());$('#notes').textContent='';$('#empty').hidden=notes.length>0;
+ notes.forEach((n,i)=>{
+  if(n.screen==cur.id){const p=document.createElement('button');p.className='pin';p.textContent=i+1;p.style.left=n.x+'px';p.style.top=n.y+'px';p.setAttribute('aria-label','Chỗ '+(i+1)+': '+n.part);p.onclick=e=>{e.stopPropagation();$('#t'+i).focus()};stage.append(p)}
+  const d=document.createElement('div');d.className='note';d.innerHTML='<div class="r"><span class="num"></span><label></label><button class="del">Xóa</button></div><textarea placeholder="Muốn sửa gì ở đây?"></textarea>';
+  const s=SCREENS.find(s=>s.id==n.screen),l=d.querySelector('label'),t=d.querySelector('textarea');
+  d.querySelector('.num').textContent=i+1;l.textContent=(s?s.title+' ('+s.lang+') · ':'')+n.part;l.htmlFor=t.id='t'+i;t.value=n.text;t.oninput=()=>{n.text=t.value;save()};
+  t.onfocus=()=>{if(s&&s!=cur){show(s);$('#t'+i).focus()}};d.querySelector('.del').onclick=()=>{notes.splice(i,1);save();draw()};$('#notes').append(d)});
+ if(focus!=null){$('#t'+focus).focus();$('#t'+focus).scrollIntoView({block:'nearest'})}}
+stage.onmousemove=e=>{const p=hit(...at(e)),h=$('#hot');h.hidden=!p;if(p)Object.assign(h.style,{left:p.x-3+'px',top:p.y-3+'px',width:p.w+6+'px',height:p.h+6+'px'})};
+stage.onmouseleave=()=>$('#hot').hidden=true;
+stage.onclick=e=>{const[x,y]=at(e),p=hit(x,y);notes.push({screen:cur.id,part:p?p.name:'Vùng nền',x:Math.round(x),y:Math.round(y),text:''});save();draw(notes.length-1)};
+show(cur);
+</script></body></html>

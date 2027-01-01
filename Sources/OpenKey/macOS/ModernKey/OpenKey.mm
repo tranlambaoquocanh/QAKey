@@ -10,7 +10,7 @@
 #import <Foundation/Foundation.h>
 #import "Engine.h"
 #import "AppDelegate.h"
-#import "ViewController.h"
+#import "OpenKeyManager.h"
 
 #define FRONT_APP [[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier
 #define OTHER_CONTROL_KEY (_flag & kCGEventFlagMaskCommand) || (_flag & kCGEventFlagMaskControl) || \
@@ -40,8 +40,6 @@ NSDictionary *keyStringToKeyCodeMap = @{
     @",": @43, @"<": @43, @".": @47, @">": @47, @"/": @44, @"?": @44
 };
 
-extern ViewController* viewController;
-
 extern AppDelegate* appDelegate;
 extern int vSendKeyStepByStep;
 extern int vFixChromiumBrowser;
@@ -55,8 +53,12 @@ extern "C" {
     
     //app which error with unicode Compound
     NSArray* _unicodeCompoundApp = @[@"com.apple.",
-                                     @"com.google.Chrome", @"com.brave.Browser",
-                                     @"com.microsoft.edgemac.Dev", @"com.microsoft.edgemac.Beta", @"com.microsoft.Edge.Dev", @"com.microsoft.Edge"];
+                                     @"com.google.Chrome", @"com.brave.Browser", @"com.microsoft.edgemac", @"com.microsoft.Edge",
+                                     @"com.coccoc.Coccoc", @"org.chromium.Chromium"];
+    
+    //browsers (bundle identifier prefixes) with the address bar of Chrome
+    NSArray* _chromiumBrowsers = @[@"com.google.Chrome", @"com.brave.Browser", @"com.microsoft.edgemac", @"com.microsoft.Edge",
+                                   @"com.coccoc.Coccoc", @"org.chromium.Chromium"];
     NSArray* _recommendWorkaroundDisabledApp = @[@"com.apple.Spotlight"];
     
     CGEventSourceRef myEventSource = NULL;
@@ -86,6 +88,12 @@ extern "C" {
     
     NSString* _frontMostApp = @"UnknownApp";
     
+    //true while the app in front is one the user has excluded
+    bool _isExcludedApp = false;
+    
+    //when not nil, SendNewCharString collects its text here instead of posting key events
+    NSMutableString* _capturedText = nil;
+    
     void OpenKeyInit() {
         //load saved data
         vFreeMark = 0;//(int)[[NSUserDefaults standardUserDefaults] integerForKey:@"FreeMark"];
@@ -110,7 +118,7 @@ extern "C" {
         LOAD_DATA(vOtherLanguage, vOtherLanguage);
         LOAD_DATA(vTempOffOpenKey, vTempOffOpenKey);
         
-        LOAD_DATA(vFixChromiumBrowser, vFixChromiumBrowser);
+        LOAD_DATA(vFixChromiumBrowser, FixChromiumAddressBar);
         
         LOAD_DATA(vPerformLayoutCompat, vPerformLayoutCompat);
         
@@ -153,8 +161,23 @@ extern "C" {
         }
     }
     
+    ///Call when another app comes to the front or the list changes. Returns whether QAKey must stay out of the app in front.
+    ///The list holds bundle identifiers, or paths for the few apps without one.
+    BOOL UpdateExcludedApp() {
+        NSArray *excluded = [[NSUserDefaults standardUserDefaults] stringArrayForKey:@"ExcludedApps"];
+        NSRunningApplication *app = [NSWorkspace sharedWorkspace].frontmostApplication;
+        bool isExcluded = (app.bundleIdentifier != nil && [excluded containsObject:app.bundleIdentifier]) ||
+                          (app.bundleURL.path != nil && [excluded containsObject:app.bundleURL.path]);
+        if (isExcluded != _isExcludedApp) {
+            _isExcludedApp = isExcluded;
+            _lastFlag = 0;
+            RequestNewSession(); //keys typed in the excluded app are never seen, so an unfinished word must not go on
+        }
+        return isExcluded;
+    }
+    
     void queryFrontMostApp() {
-        if ([[[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier compare:OPENKEY_BUNDLE] != 0) {
+        if ([[[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier compare:QAKEY_BUNDLE] != 0) {
             _frontMostApp = [[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier;
             if (_frontMostApp == nil)
                 _frontMostApp = [[NSWorkspace sharedWorkspace] frontmostApplication].localizedName != nil ?
@@ -371,13 +394,14 @@ extern "C" {
         CGEventTapPostEvent(_proxy, eventBackSpaceUp);
         
         if (IS_DOUBLE_CODE(vCodeTable)) { //VNI or Unicode Compound
-            if (_syncKey.back() > 1) {
+            if (!_syncKey.empty() && _syncKey.back() > 1) {
                 if (!(vCodeTable == 3 && containUnicodeCompoundApp(FRONT_APP))) {
                     CGEventTapPostEvent(_proxy, eventBackSpaceDown);
                     CGEventTapPostEvent(_proxy, eventBackSpaceUp);
                 }
             }
-            _syncKey.pop_back();
+            if (!_syncKey.empty())
+                _syncKey.pop_back();
         }
     }
     
@@ -393,13 +417,14 @@ extern "C" {
         CGEventTapPostEvent(_proxy, eventVkeyUp);
         
         if (IS_DOUBLE_CODE(vCodeTable)) { //VNI or Unicode Compound
-            if (_syncKey.back() > 1) {
+            if (!_syncKey.empty() && _syncKey.back() > 1) {
                 if (!(vCodeTable == 3 && containUnicodeCompoundApp(FRONT_APP))) {
                     CGEventTapPostEvent(_proxy, eventVkeyDown);
                     CGEventTapPostEvent(_proxy, eventVkeyUp);
                 }
             }
-            _syncKey.pop_back();
+            if (!_syncKey.empty())
+                _syncKey.pop_back();
         }
         CFRelease(eventVkeyDown);
         CFRelease(eventVkeyUp);
@@ -493,25 +518,227 @@ extern "C" {
             startNewSession();
         }
         
-        _newEventDown = CGEventCreateKeyboardEvent(myEventSource, 0, true);
-        _newEventUp = CGEventCreateKeyboardEvent(myEventSource, 0, false);
-        CGEventKeyboardSetUnicodeString(_newEventDown, _willContinuteSending ? 16 : _newCharSize - offset, _newCharString);
-        CGEventKeyboardSetUnicodeString(_newEventUp, _willContinuteSending ? 16 : _newCharSize - offset, _newCharString);
-        CGEventTapPostEvent(_proxy, _newEventDown);
-        CGEventTapPostEvent(_proxy, _newEventUp);
-        CFRelease(_newEventDown);
-        CFRelease(_newEventUp);
+        if (_capturedText != nil) {
+            [_capturedText appendString:[NSString stringWithCharacters:_newCharString length:_j]];
+        } else {
+            _newEventDown = CGEventCreateKeyboardEvent(myEventSource, 0, true);
+            _newEventUp = CGEventCreateKeyboardEvent(myEventSource, 0, false);
+            CGEventKeyboardSetUnicodeString(_newEventDown, _willContinuteSending ? 16 : _newCharSize - offset, _newCharString);
+            CGEventKeyboardSetUnicodeString(_newEventUp, _willContinuteSending ? 16 : _newCharSize - offset, _newCharString);
+            CGEventTapPostEvent(_proxy, _newEventDown);
+            CGEventTapPostEvent(_proxy, _newEventUp);
+            CFRelease(_newEventDown);
+            CFRelease(_newEventUp);
+        }
 
         if (_willContinuteSending) {
             SendNewCharString(dataFromMacro, dataFromMacro ? _k : 16);
         }
         
         //the case when hCode is vRestore or vRestoreAndStartNewSession, the word is invalid and last key is control key such as TAB, LEFT ARROW, RIGHT ARROW,...
-        if (_willSendControlKey) {
+        //(while capturing, the caller sends this key after the text is in place)
+        if (_willSendControlKey && _capturedText == nil) {
             SendKeyCode(_keycode);
         }
     }
+    
+    #pragma mark - Search overlay (Spotlight)
+    /*
+     * Spotlight completes text inline, and that completion swallows simulated backspaces.
+     * Its window also belongs to different processes depending on the macOS version
+     * (Spotlight, or Siri on macOS 27), so it is recognised by behaviour: it holds the
+     * keyboard focus while another app is still the frontmost one.
+     */
+    
+    //returns the focused text element of the overlay (caller must release), or NULL
+    AXUIElementRef CopyOverlayTextElement() {
+        static AXUIElementRef systemWide = NULL;
+        if (systemWide == NULL) {
+            systemWide = AXUIElementCreateSystemWide();
+            AXUIElementSetMessagingTimeout(systemWide, 0.1);
+        }
+        CFTypeRef focused = NULL;
+        if (AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute, &focused) != kAXErrorSuccess || focused == NULL)
+            return NULL;
+        
+        AXUIElementRef element = (AXUIElementRef)focused;
+        pid_t pid = 0;
+        NSRunningApplication* front = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        if (AXUIElementGetPid(element, &pid) == kAXErrorSuccess && front != nil && pid != front.processIdentifier) {
+            NSString* path = [NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleURL.path;
+            if ([path hasPrefix:@"/System/"]) { //helper processes of normal apps (browsers...) are not overlays
+                AXUIElementSetMessagingTimeout(element, 0.1);
+                return element;
+            }
+        }
+        CFRelease(focused);
+        return NULL;
+    }
+    
+    NSString* FoldedText(NSString* str) {
+        NSString* folded = [str stringByFoldingWithOptions:NSDiacriticInsensitiveSearch | NSCaseInsensitiveSearch locale:nil];
+        return [folded stringByReplacingOccurrencesOfString:@"\u0111" withString:@"d"];
+    }
+    
+    BOOL ReadTextAndSelection(AXUIElementRef element, NSString** text, CFRange* selection) {
+        CFTypeRef value = NULL, range = NULL;
+        BOOL ok = NO;
+        if (AXUIElementCopyAttributeValue(element, kAXValueAttribute, &value) == kAXErrorSuccess && value != NULL &&
+            CFGetTypeID(value) == CFStringGetTypeID() &&
+            AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute, &range) == kAXErrorSuccess && range != NULL &&
+            CFGetTypeID(range) == AXValueGetTypeID() &&
+            AXValueGetValue((AXValueRef)range, kAXValueTypeCFRange, selection)) {
+            *text = [NSString stringWithString:(__bridge NSString*)value];
+            ok = selection->location >= 0 && selection->length >= 0 &&
+                 selection->location + selection->length <= (CFIndex)(*text).length;
+        }
+        if (value) CFRelease(value);
+        if (range) CFRelease(range);
+        return ok;
+    }
+    
+    //replace `count` characters before the caret, plus any selected completion, by `text`
+    BOOL ReplaceOverlayText(AXUIElementRef element, int count, NSString* text) {
+        NSString* current = nil;
+        CFRange selection = CFRangeMake(0, 0);
+        NSString* foldedNew = FoldedText(text);
+        
+        //keys typed just before may not have reached the field yet: wait for them shortly
+        for (int attempt = 0; ; attempt++) {
+            if (!ReadTextAndSelection(element, &current, &selection))
+                return NO;
+            if (selection.location >= count) {
+                NSString* old = FoldedText([current substringWithRange:NSMakeRange(selection.location - count, count)]);
+                if ([foldedNew hasPrefix:old] || [old hasPrefix:foldedNew])
+                    break;
+            }
+            if (attempt >= 8) {
+                if (selection.location < count)
+                    return NO;
+                break;
+            }
+            usleep(5000);
+        }
+        
+        CFRange target = CFRangeMake(selection.location - count, count + selection.length);
+        AXValueRef targetValue = AXValueCreate(kAXValueTypeCFRange, &target);
+        AXError err = AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute, targetValue);
+        CFRelease(targetValue);
+        if (err != kAXErrorSuccess)
+            return NO;
+        if (AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute, (__bridge CFStringRef)text) == kAXErrorSuccess)
+            return YES;
+        
+        //could not write: put the selection back so that the fallback starts from a known state
+        AXValueRef oldValue = AXValueCreate(kAXValueTypeCFRange, &selection);
+        AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute, oldValue);
+        CFRelease(oldValue);
+        return NO;
+    }
+    
+    void PostText(NSString* text) {
+        for (NSUInteger pos = 0; pos < text.length; pos += 16) {
+            UniChar buffer[16];
+            NSUInteger length = MIN((NSUInteger)16, text.length - pos);
+            [text getCharacters:buffer range:NSMakeRange(pos, length)];
+            CGEventRef down = CGEventCreateKeyboardEvent(myEventSource, 0, true);
+            CGEventRef up = CGEventCreateKeyboardEvent(myEventSource, 0, false);
+            CGEventKeyboardSetUnicodeString(down, length, buffer);
+            CGEventKeyboardSetUnicodeString(up, length, buffer);
+            CGEventTapPostEvent(_proxy, down);
+            CGEventTapPostEvent(_proxy, up);
+            CFRelease(down);
+            CFRelease(up);
+        }
+    }
+    
+    //returns true if the result of the engine was fully handled here
+    BOOL HandleSearchOverlay(bool isMacro) {
+        if (IS_DOUBLE_CODE(vCodeTable) || pData->backspaceCount <= 0 || pData->backspaceCount >= MAX_BUFF)
+            return NO;
+        AXUIElementRef element = CopyOverlayTextElement();
+        if (element == NULL)
+            return NO;
+        
+        int count = pData->backspaceCount; //SendNewCharString may start a new session
+        _capturedText = [NSMutableString string];
+        SendNewCharString(isMacro);
+        NSString* text = _capturedText;
+        bool sendControlKey = _willSendControlKey;
+        _capturedText = nil;
+        
+        if (!ReplaceOverlayText(element, count, text)) {
+            //the empty character drops the completion, then select back over the word and overwrite it
+            SendEmptyCharacter();
+            for (int i = 0; i <= count; i++)
+                SendShiftAndLeftArrow();
+            PostText(text);
+        }
+        CFRelease(element);
+        if (sendControlKey)
+            SendKeyCode(_keycode);
+        return YES;
+    }
             
+    #pragma mark - Inline completion
+    //true when the keyboard is in the address bar itself, not in a web page
+    BOOL isChromiumAddressBar() {
+        NSRunningApplication* front = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        BOOL isBrowser = NO;
+        for (NSString* prefix in _chromiumBrowsers)
+            isBrowser = isBrowser || [front.bundleIdentifier hasPrefix:prefix];
+        if (!isBrowser)
+            return NO;
+        
+        AXUIElementRef app = AXUIElementCreateApplication(front.processIdentifier);
+        AXUIElementSetMessagingTimeout(app, 0.1);
+        CFTypeRef current = NULL;
+        AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute, &current);
+        CFRelease(app);
+        
+        //text field -> ... -> window, with no web page in between
+        BOOL result = NO;
+        for (int depth = 0; current != NULL && depth < 30; depth++) {
+            AXUIElementSetMessagingTimeout((AXUIElementRef)current, 0.1);
+            CFTypeRef value = NULL;
+            AXUIElementCopyAttributeValue((AXUIElementRef)current, kAXRoleAttribute, &value);
+            NSString* role = CFBridgingRelease(value);
+            if (depth == 0 ? ![role isEqualToString:NSAccessibilityTextFieldRole] : (role == nil || [role isEqualToString:@"AXWebArea"]))
+                break;
+            if ([role isEqualToString:NSAccessibilityWindowRole]) {
+                result = YES;
+                break;
+            }
+            CFTypeRef parent = NULL;
+            AXUIElementCopyAttributeValue((AXUIElementRef)current, kAXParentAttribute, &parent);
+            CFRelease(current);
+            current = parent;
+        }
+        if (current)
+            CFRelease(current);
+        return result;
+    }
+    
+    //an inline completion would swallow the first backspace: get rid of it before sending them
+    void DropInlineCompletion(bool hasNewText) {
+        if (!shouldUseRecommendWorkaround(FRONT_APP))
+            return;
+        if (vFixChromiumBrowser && isChromiumAddressBar()) {
+            if (pData->backspaceCount <= 0)
+                return; //the new text overwrites the completion by itself
+            //selects the last character together with the completion behind it
+            SendShiftAndLeftArrow();
+            if (pData->backspaceCount > 1 || !hasNewText) {
+                CGEventTapPostEvent(_proxy, eventBackSpaceDown);
+                CGEventTapPostEvent(_proxy, eventBackSpaceUp);
+            }
+            pData->backspaceCount--;
+        } else {
+            SendEmptyCharacter();
+            pData->backspaceCount++;
+        }
+    }
+    
     bool checkHotKey(int hotKeyData, bool checkKeyCode=true) {
         if ((hotKeyData & (~0x8000)) == EMPTY_HOTKEY)
             return false;
@@ -538,15 +765,18 @@ extern "C" {
         if (HAS_BEEP(vSwitchKeyStatus))
             NSBeep();
         [appDelegate onImputMethodChanged:YES];
+        [appDelegate showSwitchPopup];
         startNewSession();
     }
     
     void handleMacro() {
-        //fix autocomplete
-        if (shouldUseRecommendWorkaround(FRONT_APP)) {
-            SendEmptyCharacter();
-            pData->backspaceCount++;
+        if (HandleSearchOverlay(true)) {
+            SendKeyCode(_keycode | (_flag & kCGEventFlagMaskShift ? CAPS_MASK : 0));
+            return;
         }
+        
+        //fix autocomplete
+        DropInlineCompletion(pData->macroData.size() > 0);
         
         //send backspace
         if (pData->backspaceCount > 0) {
@@ -599,10 +829,19 @@ extern "C" {
      * MAIN Callback.
      */
     CGEventRef OpenKeyCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
+        if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+            [OpenKeyManager resumeEventTap];
+            return event;
+        }
+        
         //dont handle my event
         if (CGEventGetIntegerValueField(event, kCGEventSourceStateID) == CGEventSourceGetSourceStateID(myEventSource)) {
             return event;
         }
+        
+        //excluded app: everything goes straight through, QAKey's own shortcuts too
+        if (_isExcludedApp)
+            return event;
         
         _flag = CGEventGetFlags(event);
         _keycode = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
@@ -696,16 +935,11 @@ extern "C" {
             if ( isource != NULL )
             {
                 CFArrayRef languages = (CFArrayRef) TISGetInputSourceProperty(isource, kTISPropertyInputSourceLanguages);
-                
-                if (CFArrayGetCount(languages) > 0) {
-                    CFStringRef langRef = (CFStringRef)CFArrayGetValueAtIndex(languages, 0);
-                    NSString *currentLanguage = (__bridge NSString *)langRef;
-                    if(![currentLanguage isLike:@"en"]){
-                        return event;
-                    }
-                    CFRelease(langRef);
-                    CFRelease(isource);
-                }
+                BOOL isOther = languages != NULL && CFArrayGetCount(languages) > 0 &&
+                               ![(__bridge NSString *)CFArrayGetValueAtIndex(languages, 0) isEqualToString:@"en"];
+                CFRelease(isource); //also owns the languages
+                if (isOther)
+                    return event;
             }
         }
         
@@ -738,20 +972,12 @@ extern "C" {
                 return event;
             } else if (pData->code == vWillProcess || pData->code == vRestore || pData->code == vRestoreAndStartNewSession) { //handle result signal
                 
+                if (HandleSearchOverlay(false))
+                    return NULL;
+                
                 //fix autocomplete
-                if (shouldUseRecommendWorkaround(FRONT_APP) && pData->extCode != 4) {
-                    if (vFixChromiumBrowser && [_unicodeCompoundApp containsObject:FRONT_APP]) {
-                        if (pData->backspaceCount > 0) {
-                            SendShiftAndLeftArrow();
-                            if (pData->backspaceCount == 1)
-                                pData->backspaceCount--;
-                        }
-                    } else {
-                        SendEmptyCharacter();
-                        pData->backspaceCount++;
-                    
-                    }
-                }
+                if (pData->extCode != 4)
+                    DropInlineCompletion(pData->newCharCount > 0);
 
                 if (shouldUseSelectionReplacement(FRONT_APP) && pData->backspaceCount > 0) {
                     for (_i = 0; _i < pData->backspaceCount; _i++) {

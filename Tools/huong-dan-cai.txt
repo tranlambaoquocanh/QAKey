@@ -1,0 +1,37 @@
+QAKEY – BỘ GÕ TIẾNG VIỆT CHO MAC
+Dùng cho Mac chip Apple (M1 trở lên), macOS 14 trở lên.
+
+
+CÀI ĐẶT
+
+1. Thoát bộ gõ đang dùng (EVKey, OpenKey, Unikey…).
+2. Kéo QAKey vào thư mục Applications ở ngay bên cạnh.
+3. Mở QAKey trong thư mục Applications (Ứng dụng).
+
+
+NẾU MÁY BÁO KHÔNG MỞ ĐƯỢC
+
+QAKey chưa đăng ký với Apple nên lần đầu macOS sẽ chặn. Chỉ làm bước này nếu bạn tin người gửi app cho bạn.
+
+1. Đóng thông báo (đừng chọn chuyển vào Thùng rác).
+2. Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật, kéo xuống phần Bảo mật.
+3. Ở dòng nói về QAKey, bấm Vẫn mở (Open Anyway) rồi nhập mật khẩu máy.
+
+
+CẤP QUYỀN ĐỂ GÕ
+
+QAKey sẽ hiện cửa sổ hướng dẫn. Bấm Mở Cài đặt Trợ năng rồi bật công tắc cạnh QAKey.
+Khi thấy "QAKey đã sẵn sàng" là gõ được.
+
+
+DÙNG HẰNG NGÀY
+
+- Biểu tượng trên thanh menu: V là đang gõ tiếng Việt, E là tiếng Anh.
+- ⌥ Z để chuyển Việt – Anh.
+- Bấm biểu tượng → Cài đặt để đổi kiểu gõ, gõ tắt, ứng dụng loại trừ…
+
+
+BẢN QUYỀN
+
+© 2027 TLBQA. © 2019 Tuyen Mai.
+Phần mềm tự do theo giấy phép GPL-3.0, không kèm bảo hành. Mã nguồn đầy đủ nằm trong file "Mã nguồn QAKey.zip".

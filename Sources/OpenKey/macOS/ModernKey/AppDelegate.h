@@ -7,29 +7,32 @@
 //
 
 #import <Cocoa/Cocoa.h>
-#import "ViewController.h"
 
-#define OPENKEY_BUNDLE @"com.tuyenmai.openkey"
+#define OPENKEY_BUNDLE @"com.tuyenmai.openkey" //the original app, must not run at the same time
+#define QAKEY_BUNDLE @"local.qakey.app"
 
 @interface AppDelegate : NSObject <NSApplicationDelegate>
 
+///First launch defaults, then everything the typing engine needs.
+-(void)loadSavedData;
+-(NSMenu*)createMenu;
+-(void)fillData;
+
 -(void)onImputMethodChanged:(BOOL)willNotify;
 -(void)onInputMethodSelected;
-
--(void)askPermission;
-
 -(void)onInputTypeSelectedIndex:(int)index;
 -(void)onCodeTableChanged:(int)index;
 
 -(void)setRunOnStartup:(BOOL)val;
 -(void)loadDefaultConfig;
+-(void)showIconOnDock:(BOOL)val;
+///0 follows macOS, 1 is light, 2 is dark
+-(void)applyAppearance;
 
--(void)setGrayIcon:(BOOL)val;
-
--(void)onMacroSelected;
+-(void)onControlPanelSelected;
 -(void)onQuickConvert;
 -(void)setQuickConvertString;
+-(BOOL)updateExcludedApp;
+-(void)showSwitchPopup;
 
--(void)showIconOnDock:(BOOL)val;
 @end
-

@@ -13,12 +13,12 @@
 #include <libproc.h>
 #include <sys/proc_info.h>
 #import "AppDelegate.h"
-#import "ViewController.h"
 #import "OpenKeyManager.h"
 #import "MJAccessibilityUtils.h"
+#import "QAKey-Swift.h"
 
 AppDelegate* appDelegate;
-extern ViewController* viewController;
+extern void OpenKeyInit(void);
 extern void OnTableCodeChange(void);
 extern void OnInputMethodChanged(void);
 extern void RequestNewSession(void);
@@ -54,10 +54,10 @@ int vShowIconOnDock = 0; //new on version 2.0
 
 int vPerformLayoutCompat = 0;
 
-//beta feature
-int vFixChromiumBrowser = 0; //new on version 2.0
+int vFixChromiumBrowser = 1;
 
 extern int convertToolHotKey;
+extern BOOL UpdateExcludedApp(void);
 extern bool convertToolDontAlertWhenCompleted;
 
 @interface AppDelegate ()
@@ -66,49 +66,13 @@ extern bool convertToolDontAlertWhenCompleted;
 
 
 @implementation AppDelegate {
-    NSWindowController *_mainWC;
-    NSWindowController *_macroWC;
-    NSWindowController *_convertWC;
-    NSWindowController *_aboutWC;
-    
     NSStatusItem *statusItem;
     NSMenu *theMenu;
-    
-    NSMenuItem* menuInputMethod;
-    
-    NSMenuItem* mnuTelex;
-    NSMenuItem* mnuVNI;
-    NSMenuItem* mnuSimpleTelex1;
-    NSMenuItem* mnuSimpleTelex2;
-    
-    NSMenuItem* mnuUnicode;
-    NSMenuItem* mnuTCVN;
-    NSMenuItem* mnuVNIWindows;
-    
-    NSMenuItem* mnuUnicodeComposite;
-    NSMenuItem* mnuVietnameseLocaleCP1258;
-    
-    NSMenuItem* mnuQuickConvert;
-}
-
--(void)askPermission {
-    NSAlert *alert = [[NSAlert alloc] init];
-    [alert setMessageText: [NSString stringWithFormat:@"OpenKey cần bạn cấp quyền để có thể hoạt động!"]];
-    [alert setInformativeText:@"Vui lòng chạy lại ứng dụng sau khi cấp quyền."];
-
-    [alert addButtonWithTitle:@"Không"];
-    [alert addButtonWithTitle:@"Cấp quyền"];
-
-    [alert.window makeKeyAndOrderFront:nil];
-    [alert.window setLevel:NSStatusWindowLevel];
-
-    NSModalResponse res = [alert runModal];
-
-    if (res == 1001) {
-        MJAccessibilityOpenPanel();
-    }
-
-    [NSApp terminate:0];
+    NSMenuItem *mnuPermission, *mnuPermissionSeparator;
+    NSMenuItem *mnuVietnamese;
+    NSMenuItem *mnuInputType, *mnuCodeTable;
+    NSMenuItem *mnuQuickConvert;
+    NSTimer *permissionTimer;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
@@ -128,7 +92,7 @@ extern bool convertToolDontAlertWhenCompleted;
     BOOL alreadyRunning = NO;
 
     for (NSRunningApplication *app in runningApps) {
-        if ([app.bundleIdentifier isEqualToString:OPENKEY_BUNDLE] &&
+        if (([app.bundleIdentifier isEqualToString:OPENKEY_BUNDLE] || [app.bundleIdentifier isEqualToString:QAKEY_BUNDLE]) &&
             app.processIdentifier != myPID) {
             pid_t pid = app.processIdentifier;
             struct proc_bsdinfo proc;
@@ -141,52 +105,50 @@ extern bool convertToolDontAlertWhenCompleted;
     }
 
     if (alreadyRunning) {
+        NSAlert *alert = [[NSAlert alloc] init];
+        [alert setMessageText:@"OpenKey hoặc QAKey đang chạy"];
+        [alert setInformativeText:@"Hãy thoát bộ gõ đang chạy rồi mở lại QAKey."];
+        [alert.window setLevel:NSStatusWindowLevel];
+        [alert runModal];
         [NSApp terminate:nil];
         return;
     }
     
-    // check if user granted Accessabilty permission
-    if (!MJAccessibilityIsEnabled()) {
-        [self askPermission];
-        return;
-    }
-    
-    vShowIconOnDock = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"vShowIconOnDock"];
+    [self loadSavedData];
     if (vShowIconOnDock)
         [NSApp setActivationPolicy: NSApplicationActivationPolicyRegular];
-    
-    if (vSwitchKeyStatus & 0x8000)
-        NSBeep();
-
     [self createStatusBarMenu];
     
-    //init
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (![OpenKeyManager initEventTap]) {
+    if ([self startTyping]) {
+        if ([[NSUserDefaults standardUserDefaults] integerForKey:@"ShowUIOnStartup"] == 1)
             [self onControlPanelSelected];
-        } else {
-            NSInteger showui = [[NSUserDefaults standardUserDefaults] integerForKey:@"ShowUIOnStartup"];
-            if (showui == 1) {
-                [self onControlPanelSelected];
-            }
-        }
-        [self setQuickConvertString];
-    });
-    
-    //load default config if is first launch
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"NonFirstTime"] == 0) {
-        [self loadDefaultConfig];
+    } else {
+        //no need to open the app again: it starts as soon as the permission is given
+        [QASettings showSetup];
+        permissionTimer = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {
+            if ([self startTyping])
+                [timer invalidate];
+            [QASettings refresh];
+        }];
     }
-    [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"NonFirstTime"];
-    
-    //check update if enable
-    NSInteger dontCheckUpdate = [[NSUserDefaults standardUserDefaults] integerForKey:@"DontCheckUpdate"];
-    if (!dontCheckUpdate)
-        [OpenKeyManager checkNewVersion:nil callbackFunc:nil];
-    
-    //correct run on startup
-    NSInteger val = [[NSUserDefaults standardUserDefaults] integerForKey:@"RunOnStartup"];
-    [appDelegate setRunOnStartup:val];
+}
+
+-(void)loadSavedData {
+    NSUserDefaults *prefs = [NSUserDefaults standardUserDefaults];
+    [prefs registerDefaults:@{@"FixChromiumAddressBar": @1, @"ShowSwitchPopup": @1}]; //a new name: OpenKey's unfinished version was saved as off
+    if (![prefs boolForKey:@"NonFirstTime"])
+        [self loadDefaultConfig];
+    [prefs setInteger:1 forKey:@"NonFirstTime"];
+    vShowIconOnDock = (int)[prefs integerForKey:@"vShowIconOnDock"];
+    OpenKeyInit();
+    [self applyAppearance];
+    [self fillData];
+}
+
+-(BOOL)startTyping {
+    BOOL running = MJAccessibilityIsEnabled() && [OpenKeyManager initEventTap];
+    mnuPermission.hidden = mnuPermissionSeparator.hidden = running;
+    return running;
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
@@ -198,91 +160,96 @@ extern bool convertToolDontAlertWhenCompleted;
     // Insert code here to tear down your application
 }
 
--(void) createStatusBarMenu {
-    NSStatusBar *statusBar = [NSStatusBar systemStatusBar];
-    statusItem = [statusBar statusItemWithLength:NSVariableStatusItemLength];
-    statusItem.button.image = [NSImage imageNamed:@"Status"];
-    statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlighted"];
+#pragma mark -StatusBar menu
+
+///The app icon in small: a key inside its frame, "V" for Vietnamese and "E" for English.
+///One colour, black or white, picked by the menu bar.
+NSImage *menuBarKey(BOOL vietnamese) {
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(18, 18) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+        NSBezierPath *key = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, 2.5, 2.5) xRadius:3 yRadius:3];
+        NSBezierPath *frame = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, 0.5, 0.5) xRadius:4.75 yRadius:4.75];
+        frame.lineWidth = 1;
+        [NSColor.blackColor set];
+        [frame stroke];
+        [key fill];
+        //centred by the shape of the letter, not by the line box, which has more room below than above
+        NSFontDescriptor *rounded = [[NSFont systemFontOfSize:11 weight:NSFontWeightHeavy].fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded];
+        NSDictionary *style = @{NSFontAttributeName: [NSFont fontWithDescriptor:rounded size:11], NSForegroundColorAttributeName: NSColor.blackColor};
+        CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)[[NSAttributedString alloc] initWithString:vietnamese ? @"V" : @"E" attributes:style]);
+        CGRect ink = CTLineGetBoundsWithOptions(line, kCTLineBoundsUseGlyphPathBounds);
+        CGContextSetBlendMode(context, kCGBlendModeDestinationOut);
+        CGContextSetTextPosition(context, NSMidX(rect) - CGRectGetMidX(ink), NSMidY(rect) - CGRectGetMidY(ink));
+        CTLineDraw(line, context);
+        CFRelease(line);
+        return YES;
+    }];
+    image.template = YES;
+    image.accessibilityDescription = vietnamese ? @"QAKey: tiếng Việt" : @"QAKey: tiếng Anh";
+    return image;
+}
+
+-(NSMenuItem*)addItem:(NSString*)title action:(SEL)action symbol:(NSString*)symbol {
+    NSMenuItem *item = [theMenu addItemWithTitle:title action:action keyEquivalent:@""];
+    item.target = self;
+    if (symbol)
+        item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+    return item;
+}
+
+-(NSMenuItem*)addSubmenu:(NSString*)title symbol:(NSString*)symbol names:(NSArray<NSString*>*)names action:(SEL)action {
+    NSMenuItem *parent = [self addItem:title action:nil symbol:symbol];
+    parent.submenu = [[NSMenu alloc] initWithTitle:title];
+    [names enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
+        NSMenuItem *item = [parent.submenu addItemWithTitle:name action:action keyEquivalent:@""];
+        item.target = self;
+        item.tag = i;
+    }];
+    return parent;
+}
+
+-(NSMenu*)createMenu {
+    theMenu = [[NSMenu alloc] initWithTitle:@"QAKey"];
+    mnuPermission = [self addItem:@"Cấp quyền Trợ năng…" action:@selector(onPermissionSelected) symbol:@"exclamationmark.triangle"];
+    mnuPermissionSeparator = [NSMenuItem separatorItem];
+    [theMenu addItem:mnuPermissionSeparator];
+    mnuPermission.hidden = mnuPermissionSeparator.hidden = YES;
     
-    theMenu = [[NSMenu alloc] initWithTitle:@""];
-    [theMenu setAutoenablesItems:NO];
-    
-    menuInputMethod = [theMenu addItemWithTitle:@"Bật Tiếng Việt"
-                                                     action:@selector(onInputMethodSelected)
-                                              keyEquivalent:@""];
+    mnuVietnamese = [self addItem:@"Gõ tiếng Việt" action:@selector(onInputMethodSelected) symbol:nil];
     [theMenu addItem:[NSMenuItem separatorItem]];
-    NSMenuItem* menuInputType = [theMenu addItemWithTitle:@"Kiểu gõ" action:nil keyEquivalent:@""];
-    
+    mnuInputType = [self addSubmenu:@"Kiểu gõ" symbol:@"keyboard" names:[QASettings inputTypes] action:@selector(onInputTypeSelected:)];
+    mnuCodeTable = [self addSubmenu:@"Bảng mã" symbol:@"textformat" names:[QASettings codeTables] action:@selector(onCodeSelected:)];
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    mnuUnicode = [theMenu addItemWithTitle:@"Unicode dựng sẵn" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuUnicode.tag = 0;
-    mnuTCVN = [theMenu addItemWithTitle:@"TCVN3 (ABC)" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuTCVN.tag = 1;
-    mnuVNIWindows = [theMenu addItemWithTitle:@"VNI Windows" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuVNIWindows.tag = 2;
-    NSMenuItem* menuCode = [theMenu addItemWithTitle:@"Bảng mã khác" action:nil keyEquivalent:@""];
-    
+    mnuQuickConvert = [self addItem:@"Chuyển mã chữ vừa sao chép" action:@selector(onQuickConvert) symbol:@"arrow.left.arrow.right"];
+    [self addItem:@"Gõ tắt…" action:@selector(onMacroSelected) symbol:@"text.append"];
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Công cụ chuyển mã..." action:@selector(onConvertTool) keyEquivalent:@""];
-    mnuQuickConvert = [theMenu addItemWithTitle:@"Chuyển mã nhanh" action:@selector(onQuickConvert) keyEquivalent:@""];
-    
+    [self addItem:@"Cài đặt…" action:@selector(onControlPanelSelected) symbol:@"gearshape"].keyEquivalent = @",";
+    [self addItem:@"Giới thiệu QAKey" action:@selector(onAboutSelected) symbol:@"info.circle"];
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Bảng điều khiển..." action:@selector(onControlPanelSelected) keyEquivalent:@""];
-    [theMenu addItemWithTitle:@"Gõ tắt..." action:@selector(onMacroSelected) keyEquivalent:@""];
-    [theMenu addItemWithTitle:@"Giới thiệu" action:@selector(onAboutSelected) keyEquivalent:@""];
-    [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Thoát" action:@selector(terminate:) keyEquivalent:@"q"];
-    
-    
-    [self setInputTypeMenu:menuInputType];
-    [self setCodeMenu:menuCode];
-    
-    //set menu
-    [statusItem setMenu:theMenu];
-    
+    [theMenu addItemWithTitle:@"Thoát QAKey" action:@selector(terminate:) keyEquivalent:@"q"];
     [self fillData];
+    [self setQuickConvertString];
+    return theMenu;
+}
+
+-(void)createStatusBarMenu {
+    statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
+    statusItem.menu = [self createMenu];
+    [self fillData];
+    [self updateExcludedApp];
+}
+
+///Shows a shortcut in the menu the way macOS does. Shortcuts made of modifier keys alone cannot be shown there.
+static void showShortcut(NSMenuItem *item, int shortcut) {
+    BOOL hasKey = (shortcut & 0xFF) != 0xFE;
+    unichar key = (shortcut & 0xFF) == kVK_Space ? ' ' : (shortcut >> 24) & 0xFF;
+    item.keyEquivalent = hasKey ? [NSString stringWithCharacters:&key length:1].lowercaseString : @"";
+    item.keyEquivalentModifierMask = (shortcut & 0x100 ? NSEventModifierFlagControl : 0) | (shortcut & 0x200 ? NSEventModifierFlagOption : 0) |
+                                     (shortcut & 0x400 ? NSEventModifierFlagCommand : 0) | (shortcut & 0x800 ? NSEventModifierFlagShift : 0);
 }
 
 -(void)setQuickConvertString {
-    NSMutableString* hotKey = [NSMutableString stringWithString:@""];
-    bool hasAdd = false;
-    if (convertToolHotKey & 0x100) {
-        [hotKey appendString:@"⌃"];
-        hasAdd = true;
-    }
-    if (convertToolHotKey & 0x200) {
-        if (hasAdd)
-            [hotKey appendString:@" + "];
-        [hotKey appendString:@"⌥"];
-        hasAdd = true;
-    }
-    if (convertToolHotKey & 0x400) {
-        if (hasAdd)
-            [hotKey appendString:@" + "];
-        [hotKey appendString:@"⌘"];
-        hasAdd = true;
-    }
-    if (convertToolHotKey & 0x800) {
-        if (hasAdd)
-            [hotKey appendString:@" + "];
-        [hotKey appendString:@"⇧"];
-        hasAdd = true;
-    }
-    
-    unsigned short k = ((convertToolHotKey>>24) & 0xFF);
-    if (k != 0xFE) {
-        if (hasAdd)
-            [hotKey appendString:@" + "];
-        if (k == kVK_Space)
-            [hotKey appendFormat:@"%@", @"␣ "];
-        else
-            [hotKey appendFormat:@"%c", k];
-    }
-    [mnuQuickConvert setTitle: hasAdd ? [NSString stringWithFormat:@"Chuyển mã nhanh - [%@]", [hotKey uppercaseString]] : @"Chuyển mã nhanh"];
+    showShortcut(mnuQuickConvert, convertToolHotKey);
 }
 
 -(void)loadDefaultConfig {
@@ -309,119 +276,61 @@ extern bool convertToolDontAlertWhenCompleted;
     vOtherLanguage = 1;[[NSUserDefaults standardUserDefaults] setInteger:vOtherLanguage forKey:@"vOtherLanguage"];
     vTempOffOpenKey = 0;[[NSUserDefaults standardUserDefaults] setInteger:vTempOffOpenKey forKey:@"vTempOffOpenKey"];
     vShowIconOnDock = 0;[[NSUserDefaults standardUserDefaults] setInteger:vShowIconOnDock forKey:@"vShowIconOnDock"];
-    vFixChromiumBrowser = 0;[[NSUserDefaults standardUserDefaults] setInteger:vFixChromiumBrowser forKey:@"vFixChromiumBrowser"];
+    vFixChromiumBrowser = 1;[[NSUserDefaults standardUserDefaults] setInteger:vFixChromiumBrowser forKey:@"FixChromiumAddressBar"];
     vPerformLayoutCompat = 0;[[NSUserDefaults standardUserDefaults] setInteger:vPerformLayoutCompat forKey:@"vPerformLayoutCompat"];
 
-    [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"GrayIcon"];
-    [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"RunOnStartup"];
+    vAutoCapsMacro = 0;[[NSUserDefaults standardUserDefaults] setInteger:vAutoCapsMacro forKey:@"vAutoCapsMacro"];
+    [[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"ShowUIOnStartup"];
+    [[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"Appearance"];
+    [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"ShowSwitchPopup"];
+    [self applyAppearance];
 
     [self fillData];
-    [viewController fillData];
 }
 
 -(void)setRunOnStartup:(BOOL)val {
-    CFStringRef appId = (__bridge CFStringRef)@"com.tuyenmai.OpenKeyHelper";
-    SMLoginItemSetEnabled(appId, val);
+    if (@available(macOS 13.0, *)) {
+        SMAppService* service = [SMAppService mainAppService];
+        BOOL enabled = service.status == SMAppServiceStatusEnabled;
+        NSError* error = nil;
+        if (val && !enabled) {
+            [service registerAndReturnError:&error];
+        } else if (!val && enabled) {
+            [service unregisterAndReturnError:&error];
+        }
+        if (error != nil)
+            NSLog(@"QAKey: cannot change login item: %@", error);
+    }
 }
 
--(void)setGrayIcon:(BOOL)val {
-    [self fillData];
+-(void)applyAppearance {
+    NSInteger choice = [[NSUserDefaults standardUserDefaults] integerForKey:@"Appearance"];
+    NSApp.appearance = choice == 1 ? [NSAppearance appearanceNamed:NSAppearanceNameAqua] :
+                       choice == 2 ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] : nil;
 }
 
 -(void)showIconOnDock:(BOOL)val {
     [NSApp setActivationPolicy: val ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory];
-}
-
-#pragma mark -StatusBar menu data
-
-- (void)setInputTypeMenu:(NSMenuItem*) parent {
-    //sub for Kieu Go
-    NSMenu *sub = [[NSMenu alloc] initWithTitle:@""];
-    [sub setAutoenablesItems:NO];
-    mnuTelex = [sub addItemWithTitle:@"Telex" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
-    mnuTelex.tag = 0;
-    mnuVNI = [sub addItemWithTitle:@"VNI" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
-    mnuVNI.tag = 1;
-    mnuSimpleTelex1 = [sub addItemWithTitle:@"Simple Telex 1" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
-    mnuSimpleTelex1.tag = 2;
-    mnuSimpleTelex2 = [sub addItemWithTitle:@"Simple Telex 2" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
-    mnuSimpleTelex2.tag = 3;
-    [theMenu setSubmenu:sub forItem:parent];
-}
-
-- (void)setCodeMenu:(NSMenuItem*) parent {
-    //sub for Code
-    NSMenu *sub = [[NSMenu alloc] initWithTitle:@""];
-    [sub setAutoenablesItems:NO];
-    mnuUnicodeComposite = [sub addItemWithTitle:@"Unicode tổ hợp" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuUnicodeComposite.tag = 3;
-    mnuVietnameseLocaleCP1258 = [sub addItemWithTitle:@"Vietnamese Locale CP 1258" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuVietnameseLocaleCP1258.tag = 4;
-    
-    [theMenu setSubmenu:sub forItem:parent];
+    dispatch_async(dispatch_get_main_queue(), ^{ [NSApp activate]; }); //macOS puts the windows behind when the icon goes away
 }
 
 - (void) fillData {
-    //fill data
-    NSInteger intInputMethod = [[NSUserDefaults standardUserDefaults] integerForKey:@"InputMethod"];
-    NSInteger grayIcon = [[NSUserDefaults standardUserDefaults] integerForKey:@"GrayIcon"];
-    if (intInputMethod == 1) {
-        [menuInputMethod setState:NSControlStateValueOn];
-        statusItem.button.image = [NSImage imageNamed:@"Status"];
-        [statusItem.button.image setTemplate:(grayIcon ? YES : NO)];
-        statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlighted"];
-    } else {
-        [menuInputMethod setState:NSControlStateValueOff];
-        statusItem.button.image = [NSImage imageNamed:@"StatusEng"];
-        [statusItem.button.image setTemplate:(grayIcon ? YES : NO)];
-        statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlightedEng"];
-    }
-    vLanguage = (int)intInputMethod;
-    
-    NSInteger intInputType = [[NSUserDefaults standardUserDefaults] integerForKey:@"InputType"];
-    [mnuTelex setState:NSControlStateValueOff];
-    [mnuVNI setState:NSControlStateValueOff];
-    [mnuSimpleTelex1 setState:NSControlStateValueOff];
-    [mnuSimpleTelex2 setState:NSControlStateValueOff];
-    if (intInputType == 0) {
-        [mnuTelex setState:NSControlStateValueOn];
-    } else if (intInputType == 1) {
-        [mnuVNI setState:NSControlStateValueOn];
-    } else if (intInputType == 2) {
-        [mnuSimpleTelex1 setState:NSControlStateValueOn];
-    } else if (intInputType == 3) {
-        [mnuSimpleTelex2 setState:NSControlStateValueOn];
-    }
-    vInputType = (int)intInputType;
-    
-    NSInteger intSwitchKeyStatus = [[NSUserDefaults standardUserDefaults] integerForKey:@"SwitchKeyStatus"];
-    vSwitchKeyStatus = (int)intSwitchKeyStatus;
+    NSUserDefaults *prefs = [NSUserDefaults standardUserDefaults];
+    vLanguage = (int)[prefs integerForKey:@"InputMethod"];
+    vInputType = (int)[prefs integerForKey:@"InputType"];
+    vCodeTable = (int)[prefs integerForKey:@"CodeTable"];
+    vSwitchKeyStatus = (int)[prefs integerForKey:@"SwitchKeyStatus"];
     if (vSwitchKeyStatus == 0)
         vSwitchKeyStatus = DEFAULT_SWITCH_STATUS;
     
-    NSInteger intCode = [[NSUserDefaults standardUserDefaults] integerForKey:@"CodeTable"];
-    [mnuUnicode setState:NSControlStateValueOff];
-    [mnuTCVN setState:NSControlStateValueOff];
-    [mnuVNIWindows setState:NSControlStateValueOff];
-    [mnuUnicodeComposite setState:NSControlStateValueOff];
-    [mnuVietnameseLocaleCP1258 setState:NSControlStateValueOff];
-    if (intCode == 0) {
-        [mnuUnicode setState:NSControlStateValueOn];
-    } else if (intCode == 1) {
-        [mnuTCVN setState:NSControlStateValueOn];
-    } else if (intCode == 2) {
-        [mnuVNIWindows setState:NSControlStateValueOn];
-    } else if (intCode == 3) {
-        [mnuUnicodeComposite setState:NSControlStateValueOn];
-    } else if (intCode == 4) {
-        [mnuVietnameseLocaleCP1258 setState:NSControlStateValueOn];
-    }
-    vCodeTable = (int)intCode;
-    
-    //
-    NSInteger intRunOnStartup = [[NSUserDefaults standardUserDefaults] integerForKey:@"RunOnStartup"];
-    [self setRunOnStartup:intRunOnStartup ? YES : NO];
-
+    statusItem.button.image = menuBarKey(vLanguage);
+    mnuVietnamese.state = vLanguage ? NSControlStateValueOn : NSControlStateValueOff;
+    showShortcut(mnuVietnamese, vSwitchKeyStatus);
+    for (NSMenuItem *item in mnuInputType.submenu.itemArray)
+        item.state = item.tag == vInputType ? NSControlStateValueOn : NSControlStateValueOff;
+    for (NSMenuItem *item in mnuCodeTable.submenu.itemArray)
+        item.state = item.tag == vCodeTable ? NSControlStateValueOn : NSControlStateValueOff;
+    [QASettings refresh];
 }
 
 -(void)onImputMethodChanged:(BOOL)willNotify {
@@ -434,7 +343,6 @@ extern bool convertToolDontAlertWhenCompleted;
     [[NSUserDefaults standardUserDefaults] setInteger:intInputMethod forKey:@"InputMethod"];
 
     [self fillData];
-    [viewController fillData];
     
     if (willNotify)
         OnInputMethodChanged();
@@ -454,14 +362,12 @@ extern bool convertToolDontAlertWhenCompleted;
     [[NSUserDefaults standardUserDefaults] setInteger:index forKey:@"InputType"];
     vInputType = index;
     [self fillData];
-    [viewController fillData];
 }
 
 - (void)onCodeTableChanged:(int)index {
     [[NSUserDefaults standardUserDefaults] setInteger:index forKey:@"CodeTable"];
     vCodeTable = index;
     [self fillData];
-    [viewController fillData];
     OnTableCodeChange();
 }
 
@@ -470,67 +376,33 @@ extern bool convertToolDontAlertWhenCompleted;
     [self onCodeTableChanged:(int)menuItem.tag];
 }
 
--(void)onConvertTool {
-    if (_convertWC == nil) {
-        _convertWC = [[NSStoryboard storyboardWithName:@"Main" bundle:nil] instantiateControllerWithIdentifier:@"ConvertWindow"];
-    }
-    //[OpenKeyManager showDockIcon:YES];
-    if ([_convertWC.window isVisible])
-        return;
-    [_convertWC.window makeKeyAndOrderFront:nil];
-    [_convertWC.window setLevel:NSFloatingWindowLevel];
-}
-
 -(void)onQuickConvert {
-    if ([OpenKeyManager quickConvert]) {
-        if (!convertToolDontAlertWhenCompleted) {
-            [OpenKeyManager showMessage: nil message:@"Chuyển mã thành công!" subMsg:@"Kết quả đã được lưu trong clipboard."];
-        }
-    } else {
-        [OpenKeyManager showMessage: nil message:@"Không có dữ liệu trong clipboard!" subMsg:@"Hãy sao chép một đoạn text để chuyển đổi!"];
-    }
+    dispatch_async(dispatch_get_main_queue(), ^{ //also called by the keyboard hook, which must not wait for an alert
+        BOOL done = [OpenKeyManager quickConvert];
+        if (done && convertToolDontAlertWhenCompleted)
+            return;
+        [NSApp activate];
+        if (done)
+            [OpenKeyManager showMessage:nil message:@"Đã chuyển mã" subMsg:@"Bạn có thể dán ra ngay."];
+        else
+            [OpenKeyManager showMessage:nil message:@"Chưa có chữ nào được sao chép" subMsg:@"Hãy sao chép đoạn chữ cần chuyển rồi thử lại."];
+    });
 }
 
--(void) onControlPanelSelected {
-    if (_mainWC == nil) {
-        _mainWC = [[NSStoryboard storyboardWithName:@"Main" bundle:nil] instantiateControllerWithIdentifier:@"OpenKey"];
-    }
-    //[OpenKeyManager showDockIcon:YES];
-    if ([_mainWC.window isVisible]) {
-        return;
-    }
-    [_mainWC.window makeKeyAndOrderFront:nil];
-    [_mainWC.window setLevel:NSFloatingWindowLevel];
+-(void)onControlPanelSelected {
+    [QASettings show:@"general"];
 }
 
--(void) onMacroSelected {
-    if (_macroWC == nil) {
-        _macroWC = [[NSStoryboard storyboardWithName:@"Main" bundle:nil] instantiateControllerWithIdentifier:@"MacroWindow"];
-    }
-    //[OpenKeyManager showDockIcon:YES];
-    if ([_macroWC.window isVisible])
-        return;
-    
-    [_macroWC.window makeKeyAndOrderFront:nil];
-    [_macroWC.window setLevel:NSFloatingWindowLevel];
+-(void)onMacroSelected {
+    [QASettings show:@"macros"];
 }
 
--(void) onAboutSelected {
-    if (_aboutWC == nil) {
-        _aboutWC = [[NSStoryboard storyboardWithName:@"Main" bundle:nil] instantiateControllerWithIdentifier:@"AboutWindow"];
-    }
-    //[OpenKeyManager showDockIcon:YES];
-    if ([_aboutWC.window isVisible])
-        return;
-
-    [_aboutWC.window makeKeyAndOrderFront:nil];
-    [_aboutWC.window setLevel:NSFloatingWindowLevel];
+-(void)onAboutSelected {
+    [QASettings show:@"about"];
 }
 
-#pragma mark -Short key event
--(void)onSwitchLanguage {
-    [self onInputMethodSelected];
-    [viewController fillData];
+-(void)onPermissionSelected {
+    [QASettings showSetup];
 }
 
 #pragma mark Reset OpenKey after mac computer awake
@@ -546,8 +418,24 @@ extern bool convertToolDontAlertWhenCompleted;
     RequestNewSession();
 }
 
+///Only for the shortcut: nothing is shown for the menu, or when an app gets its remembered language back
+-(void)showSwitchPopup {
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"ShowSwitchPopup"])
+        return;
+    BOOL vietnamese = vLanguage != 0;
+    dispatch_async(dispatch_get_main_queue(), ^{ [QASwitchPopup show:vietnamese]; }); //the keyboard hook must not wait
+}
+
+///Turns QAKey off in excluded apps; the menu bar picture is dimmed there
+-(BOOL)updateExcludedApp {
+    BOOL isExcluded = UpdateExcludedApp();
+    statusItem.button.appearsDisabled = isExcluded;
+    statusItem.button.toolTip = isExcluded ? @"QAKey đang tắt trong ứng dụng này" : nil;
+    return isExcluded;
+}
+
 -(void)activeAppChanged: (NSNotification*)note {
-    if (vUseSmartSwitchKey && [OpenKeyManager isInited]) {
+    if (![self updateExcludedApp] && vUseSmartSwitchKey && [OpenKeyManager isInited]) {
         OnActiveAppChanged();
     }
 }
