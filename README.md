@@ -6,6 +6,8 @@
 
 ![Cài đặt chung](docs/images/light-general.png)
 
+> QAKey là ứng dụng cá nhân của TLBQA, được phát triển từ [OpenKey](https://github.com/tuyenvm/OpenKey) và chia sẻ miễn phí, không nhằm mục đích thương mại.
+
 ## Tính năng
 
 - Kiểu gõ Telex, VNI, Simple Telex và nhiều bảng mã.
@@ -14,6 +16,7 @@
 - Danh sách ứng dụng loại trừ: QAKey tắt hẳn trong các ứng dụng đó.
 - Gõ tắt, chuyển mã văn bản, nhớ chế độ gõ theo từng ứng dụng.
 - Giao diện sáng và tối.
+- Tự cập nhật: có bản mới thì bấm **Cập nhật** trong Cài đặt → Giới thiệu (từ bản 1.1.8).
 
 | Cách gõ | Ứng dụng |
 |---|---|
@@ -42,8 +45,9 @@ App nằm ở `../build/QAKey.app`. Đóng gói thành file `.dmg`:
 ./make-dmg.sh
 ```
 
-## Giấy phép
+## Bản quyền và giấy phép
 
-QAKey © 2027 TLBQA, phát hành theo [GPL-3.0](LICENSE), không kèm bảo hành.
+- QAKey © 2027 TLBQA
+- Phát triển từ [OpenKey](https://github.com/tuyenvm/OpenKey) © 2019 Tuyen Mai
 
-Đây là bản sửa đổi từ [OpenKey](https://github.com/tuyenvm/OpenKey) © 2019 Tuyen Mai. Danh sách thay đổi ở [NOTICE-QAKey.md](NOTICE-QAKey.md).
+Phát hành theo [GNU GPL v3.0](LICENSE), không kèm bảo hành. Khi chia sẻ lại hoặc sửa đổi, phải giữ nguyên thông tin bản quyền và ghi tên TLBQA. Chi tiết và danh sách thay đổi ở [NOTICE-QAKey.md](NOTICE-QAKey.md).

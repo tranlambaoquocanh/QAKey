@@ -1,6 +1,7 @@
 //
 //  QABridge.h
 //  QAKey
+//  Copyright © 2027 TLBQA. GPL-3.0, with the attribution terms in NOTICE-QAKey.md.
 //
 //  What the SwiftUI windows may ask of, and change in, the typing engine.
 //

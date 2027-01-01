@@ -189,6 +189,13 @@ struct Screen: Encodable { let id, lang, title, img: String; let w, h: Double; l
                 screens.append(shoot(pane.rawValue, pane.title, dark, w))
                 if scrollToEnd(w) { screens.append(shoot(pane.rawValue + "-end", pane.title + " ↓", dark, w)) }
             }
+            Updater.shared.state = .available(Release(version: "9.9", download: UpdateInstaller.page))
+            SettingsModel.shared.pane = .about
+            let update = QASettings.makeSettingsWindow(FrontWindow.self)
+            _ = scrollToEnd(update)
+            screens.append(shoot("update", "Có bản mới", dark, update))
+            if let menu = shootMenu(dark) { screens.append(Screen(id: "update-" + menu.id, lang: menu.lang, title: "Menu khi có bản mới", img: menu.img, w: menu.w, h: menu.h, parts: [])) }
+            Updater.shared.state = .idle
             screens.append(shoot("setup", "Xin quyền", dark, QASettings.makeSetupWindow(FrontWindow.self, ready: false)))
             screens.append(shoot("ready", "Sẵn sàng", dark, QASettings.makeSetupWindow(FrontWindow.self, ready: true)))
             if let menu = shootMenu(dark) { screens.append(menu) }

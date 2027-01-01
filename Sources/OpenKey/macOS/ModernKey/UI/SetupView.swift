@@ -1,6 +1,7 @@
 //
 //  SetupView.swift
 //  QAKey
+//  Copyright © 2027 TLBQA. GPL-3.0, with the attribution terms in NOTICE-QAKey.md.
 //
 
 import SwiftUI

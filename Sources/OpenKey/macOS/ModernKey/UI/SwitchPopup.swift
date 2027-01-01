@@ -1,6 +1,7 @@
 //
 //  SwitchPopup.swift
 //  QAKey
+//  Copyright © 2027 TLBQA. GPL-3.0, with the attribution terms in NOTICE-QAKey.md.
 //
 //  Shown for a moment when the language is switched with the shortcut, also above full screen apps,
 //  where the menu bar is hidden. Never takes the keyboard or the mouse.

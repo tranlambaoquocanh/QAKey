@@ -60,7 +60,7 @@ extern int convertToolHotKey;
 extern BOOL UpdateExcludedApp(void);
 extern bool convertToolDontAlertWhenCompleted;
 
-@interface AppDelegate ()
+@interface AppDelegate () <NSMenuDelegate>
 
 @end
 
@@ -69,6 +69,7 @@ extern bool convertToolDontAlertWhenCompleted;
     NSStatusItem *statusItem;
     NSMenu *theMenu;
     NSMenuItem *mnuPermission, *mnuPermissionSeparator;
+    NSMenuItem *mnuUpdate;
     NSMenuItem *mnuVietnamese;
     NSMenuItem *mnuInputType, *mnuCodeTable;
     NSMenuItem *mnuQuickConvert;
@@ -118,6 +119,7 @@ extern bool convertToolDontAlertWhenCompleted;
     if (vShowIconOnDock)
         [NSApp setActivationPolicy: NSApplicationActivationPolicyRegular];
     [self createStatusBarMenu];
+    [QAUpdater.shared startChecking];
     
     if ([self startTyping]) {
         if ([[NSUserDefaults standardUserDefaults] integerForKey:@"ShowUIOnStartup"] == 1)
@@ -135,7 +137,7 @@ extern bool convertToolDontAlertWhenCompleted;
 
 -(void)loadSavedData {
     NSUserDefaults *prefs = [NSUserDefaults standardUserDefaults];
-    [prefs registerDefaults:@{@"FixChromiumAddressBar": @1, @"ShowSwitchPopup": @1}]; //a new name: OpenKey's unfinished version was saved as off
+    [prefs registerDefaults:@{@"FixChromiumAddressBar": @1, @"ShowSwitchPopup": @1, @"AutoCheckUpdates": @1}]; //a new name: OpenKey's unfinished version was saved as off
     if (![prefs boolForKey:@"NonFirstTime"])
         [self loadDefaultConfig];
     [prefs setInteger:1 forKey:@"NonFirstTime"];
@@ -223,6 +225,9 @@ NSImage *menuBarKey(BOOL vietnamese) {
     mnuQuickConvert = [self addItem:@"Chuyển mã chữ vừa sao chép" action:@selector(onQuickConvert) symbol:@"arrow.left.arrow.right"];
     [self addItem:@"Gõ tắt…" action:@selector(onMacroSelected) symbol:@"text.append"];
     [theMenu addItem:[NSMenuItem separatorItem]];
+    mnuUpdate = [self addItem:@"" action:@selector(onAboutSelected) symbol:@"arrow.down.circle"];
+    theMenu.delegate = self;
+    [self menuNeedsUpdate:theMenu];
     [self addItem:@"Cài đặt…" action:@selector(onControlPanelSelected) symbol:@"gearshape"].keyEquivalent = @",";
     [self addItem:@"Giới thiệu QAKey" action:@selector(onAboutSelected) symbol:@"info.circle"];
     [theMenu addItem:[NSMenuItem separatorItem]];
@@ -230,6 +235,12 @@ NSImage *menuBarKey(BOOL vietnamese) {
     [self fillData];
     [self setQuickConvertString];
     return theMenu;
+}
+
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    NSString *title = QAUpdater.shared.menuTitle;
+    mnuUpdate.title = title ?: @"";
+    mnuUpdate.hidden = title == nil;
 }
 
 -(void)createStatusBarMenu {
@@ -283,6 +294,7 @@ static void showShortcut(NSMenuItem *item, int shortcut) {
     [[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"ShowUIOnStartup"];
     [[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"Appearance"];
     [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"ShowSwitchPopup"];
+    [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"AutoCheckUpdates"];
     [self applyAppearance];
 
     [self fillData];

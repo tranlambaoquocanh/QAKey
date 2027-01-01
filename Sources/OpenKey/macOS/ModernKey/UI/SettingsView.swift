@@ -1,6 +1,7 @@
 //
 //  SettingsView.swift
 //  QAKey
+//  Copyright © 2027 TLBQA. GPL-3.0, with the attribution terms in NOTICE-QAKey.md.
 //
 
 import SwiftUI
@@ -251,9 +252,16 @@ struct AboutPane: View {
                 LabeledContent("Phiên bản", value: "\(info("CFBundleShortVersionString")) (\(info("CFBundleVersion")))")
                 LabeledContent("Ngày build", value: info("QABuildDate"))
                 LabeledContent("Dành cho", value: "Mac chip Apple, macOS \(info("LSMinimumSystemVersion")) trở lên")
-                LabeledContent("Giấy phép") { Button("GPL-3.0") { open("LICENSE", nil) }.buttonStyle(.link) }
+            }
+            UpdateSection()
+            Section {
+                LabeledContent("QAKey", value: "© 2027 TLBQA")
+                LabeledContent("Phát triển từ OpenKey", value: "© 2019 Tuyen Mai")
+                LabeledContent("Giấy phép GNU GPL v3.0") { Button("Xem giấy phép") { open("LICENSE", nil) }.buttonStyle(.link) }
+            } header: {
+                Text("Bản quyền")
             } footer: {
-                Text("© 2027 TLBQA. © 2019 Tuyen Mai. Phần mềm tự do, không kèm bảo hành.")
+                Text("Ứng dụng cá nhân, chia sẻ miễn phí, không kèm bảo hành. Khi chia sẻ lại hoặc sửa đổi, phải giữ nguyên thông tin bản quyền và ghi tên TLBQA.")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

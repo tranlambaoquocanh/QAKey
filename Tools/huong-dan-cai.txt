@@ -29,9 +29,11 @@ DÙNG HẰNG NGÀY
 - Biểu tượng trên thanh menu: V là đang gõ tiếng Việt, E là tiếng Anh.
 - ⌥ Z để chuyển Việt – Anh.
 - Bấm biểu tượng → Cài đặt để đổi kiểu gõ, gõ tắt, ứng dụng loại trừ…
+- Cài đặt → Giới thiệu → Kiểm tra để cập nhật lên bản mới.
 
 
 BẢN QUYỀN
 
-© 2027 TLBQA. © 2019 Tuyen Mai.
+QAKey © 2027 TLBQA. Phát triển từ OpenKey © 2019 Tuyen Mai.
+Ứng dụng cá nhân, chia sẻ miễn phí. Khi chia sẻ lại hoặc sửa đổi, phải giữ nguyên thông tin bản quyền và ghi tên TLBQA.
 Phần mềm tự do theo giấy phép GPL-3.0, không kèm bảo hành. Mã nguồn đầy đủ nằm trong file "Mã nguồn QAKey.zip".
