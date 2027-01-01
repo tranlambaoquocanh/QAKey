@@ -1,6 +1,8 @@
 <p align="center"><img src="docs/images/icon.png" width="160" alt="Biểu tượng QAKey"></p>
 <h1 align="center">QAKey</h1>
 <p align="center">Bộ gõ tiếng Việt cho Mac chip Apple, giao diện theo kiểu macOS.</p>
+<p align="center"><a href="https://github.com/tranlambaoquocanh/QAKey/releases/latest"><img src="docs/images/tai-ve.svg" width="260" alt="Tải QAKey cho Mac"></a></p>
+<p align="center">Bấm nút trên, rồi chọn file <b>.dmg</b> trong mục Assets. Cần chip Apple (M1 trở lên), macOS 14 trở lên.</p>
 
 ![Cài đặt chung](docs/images/light-general.png)
 
